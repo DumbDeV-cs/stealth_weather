@@ -1829,7 +1829,7 @@ class _AppLockerPageState extends State<AppLockerPage> {
           Row(children: [const Expanded(child: Text('INSTALLED APPS', style: TextStyle(color: muted, letterSpacing: 1.2, fontSize: 10, fontWeight: FontWeight.w800))), Text('${locked.length} selected', style: const TextStyle(color: sky, fontSize: 12))]),
           const SizedBox(height: 8),
           for (final app in visible) Container(margin: const EdgeInsets.only(bottom: 7), decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(15)), child: SwitchListTile(
-            value: locked.contains(app['packageName']), onChanged: (v) => _toggle(app, v), activeColor: mint,
+            value: locked.contains(app['packageName']), onChanged: (v) => _toggle(app, v), activeThumbColor: mint,
             secondary: const Icon(Icons.android_rounded, color: sky),
             title: Text(app['appName'] as String? ?? 'Unknown app', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
             subtitle: Text(app['packageName'] as String? ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: muted, fontSize: 10)),
