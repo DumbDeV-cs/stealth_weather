@@ -1,0 +1,3 @@
+<resources>
+    <string name="app_lock_accessibility_description">Returns selected apps to the Home screen when they are opened.</string>
+</resources>
