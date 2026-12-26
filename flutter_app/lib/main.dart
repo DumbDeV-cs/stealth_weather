@@ -590,6 +590,7 @@ class _WeatherHomeState extends State<WeatherHome>
           ],
         ),
       ),
+      IconButton(tooltip: 'App lock', onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AppLockerPage())), icon: const Icon(Icons.shield_outlined, color: sky)),
       _unitToggle(),
     ],
   );
@@ -1760,6 +1761,86 @@ IconData weatherIcon(String kind) => switch (kind) {
   'fog' => Icons.foggy,
   _ => Icons.cloud_rounded,
 };
+
+class AppLockerPage extends StatefulWidget {
+  const AppLockerPage({super.key});
+  @override
+  State<AppLockerPage> createState() => _AppLockerPageState();
+}
+class _AppLockerPageState extends State<AppLockerPage> {
+  static const channel = MethodChannel('skyline_weather/app_lock');
+  List<Map<String, dynamic>> apps = [];
+  Set<String> locked = {};
+  bool loading = true, accessibilityEnabled = false;
+  String? error;
+  final search = TextEditingController();
+  @override
+  void initState() { super.initState(); _load(); }
+  @override
+  void dispose() { search.dispose(); super.dispose(); }
+  Future<void> _load() async {
+    try {
+      final raw = await channel.invokeListMethod<dynamic>('getInstalledApps') ?? [];
+      final saved = await channel.invokeListMethod<dynamic>('getLockedApps') ?? [];
+      final enabled = await channel.invokeMethod<bool>('isAccessibilityEnabled') ?? false;
+      if (!mounted) return;
+      setState(() {
+        apps = raw.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+        locked = saved.whereType<String>().toSet();
+        accessibilityEnabled = enabled; loading = false;
+      });
+    } catch (e) { if (mounted) setState(() { error = 'Could not load apps: $e'; loading = false; }); }
+  }
+  Future<void> _toggle(Map<String, dynamic> app, bool value) async {
+    final name = app['packageName'] as String;
+    final next = {...locked};
+    if (value) { next.add(name); } else { next.remove(name); }
+    try {
+      await channel.invokeMethod<void>('setLockedApps', {'packages': next.toList()});
+      if (mounted) setState(() { locked = next; error = null; });
+    } catch (e) { if (mounted) setState(() => error = 'Could not save settings: $e'); }
+  }
+  @override
+  Widget build(BuildContext context) {
+    final q = search.text.trim().toLowerCase();
+    final visible = apps.where((a) => ('${a['appName']} ${a['packageName']}').toLowerCase().contains(q)).toList();
+    return Scaffold(
+      backgroundColor: ink,
+      appBar: AppBar(backgroundColor: ink, title: const Text('App Lock'), actions: [IconButton(onPressed: _load, icon: const Icon(Icons.refresh_rounded))]),
+      body: loading ? const Center(child: CircularProgressIndicator(color: sky)) : ListView(
+        padding: const EdgeInsets.all(18),
+        children: [
+          Container(padding: const EdgeInsets.all(16), decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(20)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Row(children: [Icon(Icons.shield_moon_rounded, color: mint, size: 25), SizedBox(width: 10), Expanded(child: Text('Protect apps on this device', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)))]),
+            const SizedBox(height: 8),
+            const Text('Select apps to block. Enable the Accessibility service below. Android does not allow ordinary apps to remove other apps from the launcher.', style: TextStyle(color: muted, height: 1.45, fontSize: 12)),
+            const SizedBox(height: 12),
+            SizedBox(width: double.infinity, child: FilledButton.icon(
+              onPressed: () async { await channel.invokeMethod<void>('openAccessibilitySettings'); await Future<void>.delayed(const Duration(milliseconds: 900)); _load(); },
+              icon: Icon(accessibilityEnabled ? Icons.check_circle_outline : Icons.settings_accessibility_rounded),
+              label: Text(accessibilityEnabled ? 'Accessibility settings' : 'Enable app-lock service'),
+            )),
+            if (!accessibilityEnabled) const Padding(padding: EdgeInsets.only(top: 8), child: Text('Turn on “Skyline App Lock” in Accessibility settings, then return here.', style: TextStyle(color: Color(0xffffd27a), fontSize: 11))),
+          ])),
+          if (error != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(error!, style: const TextStyle(color: Color(0xffffb8a4)))),
+          const SizedBox(height: 18),
+          TextField(controller: search, onChanged: (_) => setState(() {}), decoration: InputDecoration(hintText: 'Search installed apps', prefixIcon: const Icon(Icons.search_rounded), filled: true, fillColor: panel, border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none))),
+          const SizedBox(height: 12),
+          Row(children: [const Expanded(child: Text('INSTALLED APPS', style: TextStyle(color: muted, letterSpacing: 1.2, fontSize: 10, fontWeight: FontWeight.w800))), Text('${locked.length} selected', style: const TextStyle(color: sky, fontSize: 12))]),
+          const SizedBox(height: 8),
+          for (final app in visible) Container(margin: const EdgeInsets.only(bottom: 7), decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(15)), child: SwitchListTile(
+            value: locked.contains(app['packageName']), onChanged: (v) => _toggle(app, v), activeColor: mint,
+            secondary: const Icon(Icons.android_rounded, color: sky),
+            title: Text(app['appName'] as String? ?? 'Unknown app', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+            subtitle: Text(app['packageName'] as String? ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: muted, fontSize: 10)),
+          )),
+          const SizedBox(height: 10),
+          const Text('Selected apps are sent back to the Home screen when opened. This is app blocking, not launcher hiding; service reliability can vary by device.', style: TextStyle(color: muted, fontSize: 11, height: 1.45)),
+        ],
+      ),
+    );
+  }
+}
 
 class VaultSheet extends StatefulWidget {
   const VaultSheet({super.key, this.initialCode});
